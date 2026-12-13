@@ -2,7 +2,9 @@
 
 ## English
 
-**Current release: 0.1.12** — On the 0.2.1 line:
+**Current release: 0.1.13** — Supports DSH 0.3.0-rc.1 provider cards and reports rejected requests. 适配新版模型卡片，显示请求被拒绝时的提示。
+
+Parameter lookup and preview:
 
 1. **Reasoning efforts follow the official declaration shape.** Keys are pi-ai thinking levels, values are the *wire* strings actually sent (with `off` as `null`), and the level list is read from the host's own schema the way the official Models page reads it. Previous releases wrote `value = level` and the string `'off'`, which silently mismapped any gateway whose wire vocabulary differs from pi-ai's.
 2. **Lookups identify the catalog record by the provider's endpoint (`baseURL`) first.** models.dev publishes each provider's `api` URL, and that endpoint is what a deployment actually is: a route pointing at `api.commandcode.ai` resolves to the catalog's `commandcode` record whatever the route is named, and two account names on one gateway (such as `commandcode` and `goat-163`) correctly share one record. When the endpoint is unknown, the route name and then the model id's vendor prefix decide.

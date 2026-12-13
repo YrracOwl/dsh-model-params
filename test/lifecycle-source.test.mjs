@@ -464,7 +464,7 @@ test('the section page offers every real llm-pi-ai route and addresses the chose
 // path is only real if the card draws the choices AND the chosen record reaches the
 // write, so this drives both against the card component itself rather than
 // asserting on source text.
-function loadClientWithLookup(reactHooks, payload) {
+function loadClientWithLookup(reactHooks, payload, status = 200) {
   let spec = null
   const sandbox = {
     document: {
@@ -478,7 +478,7 @@ function loadClientWithLookup(reactHooks, payload) {
     setTimeout: () => 0,
     clearTimeout: () => {},
     AbortController: class { constructor() { this.signal = {} } abort() {} },
-    fetch: async () => ({ json: async () => payload }),
+    fetch: async () => ({ status, json: async () => payload }),
   }
   vm.createContext(sandbox)
   vm.runInContext(client, sandbox, { filename: 'lib/client.js' })
@@ -504,6 +504,20 @@ const MENU_PAYLOAD = {
   }],
   unmatched: [],
 }
+
+test('a Host denial before the lookup route renders the HTTP status, not a JSON parse error', async () => {
+  for (const status of [401, 403, 503]) {
+    const host = createHookHost()
+    const { plugin } = loadClientWithLookup(host.hooks, undefined, status)
+    const { ctx, registered } = makeCtx({ services: ['configForms'], slots: ['settings.models.provider-card'], value: MENU_VALUE })
+    plugin.apply(ctx)
+    const element = registered[0].component({ provider: { provider: 'open-design-go', settingsNs: 'llm-pi-ai' } })
+    host.mount()
+    host.render(element.type, element.props).children[0].props.onClick()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.match(JSON.stringify(host.render(element.type, element.props)), new RegExp(`HTTP ${status}`))
+  }
+})
 
 test('a lookup that only offers candidates draws a menu instead of a dead end', async () => {
   const host = createHookHost()
@@ -548,7 +562,7 @@ test('picking a candidate turns it into the numbers the write would use', async 
   // Capture the official mutate call instead of reaching a real settings service.
   const send = (payload) => { writes.push(payload); return Promise.resolve({ result: { ok: true } }) }
   plugin.apply(Object.assign(ctx, { get: (name) => (name === 'remote' ? { settings: { mutate: (ns, ops, rev) => send({ ns, ops, rev }) } } : (name === 'configForms' ? { get: () => ({ getSnapshot: () => ({ status: 'ready', writable: true, value: MENU_VALUE, revision: 1 }), subscribe: () => () => {} }) } : undefined)) }))
-  const element = registered[0].component({ provider: { entry: { provider: 'open-design-go', settingsNs: 'llm-pi-ai' }, provider: 'open-design-go' } })
+  const element = registered[0].component({ provider: { provider: 'open-design-go', adapterNs: 'llm-pi-ai' }, configured: true, keyConfigured: true })
   host.mount()
   host.render(element.type, element.props).children[0].props.onClick()
   await new Promise((resolve) => setImmediate(resolve))
@@ -584,6 +598,8 @@ test('picking a candidate turns it into the numbers the write would use', async 
   await apply.props.onClick()
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(writes.length, 1, 'exactly one write')
+  assert.equal(writes[0].ns, 'llm-pi-ai')
+  assert.deepEqual([...writes[0].ops[0].path], ['providers', 'open-design-go', 'models'])
   const models = writes[0].ops[0].value
   assert.equal(models[0].contextWindow, 1000000, 'the picked provider\'s context window, not another vendor\'s')
   assert.equal(models[0].maxTokens, 384000)
